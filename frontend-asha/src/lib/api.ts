@@ -22,7 +22,7 @@ import {
 } from '../types';
 import { offlineDb } from './db';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
 const AUTH_STORAGE_KEY = 'sicklesathi_asha_auth';
 const SIM_OFFLINE_KEY = 'sicklesathi_sim_offline';
 
@@ -61,8 +61,10 @@ function getCacheTtlMs(path: string): number {
 }
 
 function getTimeoutMs(path: string): number {
+  if (path.startsWith('/auth/login')) {
+    return 75000;
+  }
   if (
-    path.startsWith('/auth/login') ||
     path.includes('/agent/ask') ||
     path.includes('/risk-assessment') ||
     path.startsWith('/sync')
@@ -223,6 +225,11 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
 }
 
 export const api = {
+  warmup(): void {
+    if (!isEffectivelyOnline()) return;
+    void fetchWithTimeout(`${API_BASE}/health`, { method: 'GET' }, 75000).catch(() => {});
+  },
+
   async login(username: string, password: string): Promise<AuthUser> {
     const data = await apiFetch<AuthUser>('/auth/login', {
       method: 'POST',

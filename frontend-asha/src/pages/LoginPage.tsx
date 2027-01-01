@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -82,8 +82,13 @@ export function LoginPage() {
   const [regConsent, setRegConsent] = useState(false);
 
   const [loading, setLoading] = useState(false);
+  const [wakingUp, setWakingUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.warmup();
+  }, []);
 
   const currentLang = (i18n.language || 'en').slice(0, 2);
 
@@ -101,6 +106,8 @@ export function LoginPage() {
       return;
     }
     setLoading(true);
+    setWakingUp(false);
+    const wakeTimer = window.setTimeout(() => setWakingUp(true), 5000);
     const trimmed = username.trim();
     try {
       await api.login(trimmed, password);
@@ -115,6 +122,8 @@ export function LoginPage() {
         setError(err instanceof Error ? err.message : 'Invalid username or password.');
       }
     } finally {
+      window.clearTimeout(wakeTimer);
+      setWakingUp(false);
       setLoading(false);
     }
   };
@@ -373,6 +382,11 @@ export function LoginPage() {
                   <ShieldCheck className="h-5 w-5" />
                   <span>{loading ? t('signingIn') : t('signIn')}</span>
                 </button>
+                {loading && wakingUp && (
+                  <p className="text-center text-xs" style={{ color: '#475569' }}>
+                    Waking up server… this can take up to a minute on the first request.
+                  </p>
+                )}
               </form>
             ) : (
               <form onSubmit={handleRegister} className="space-y-3.5">
