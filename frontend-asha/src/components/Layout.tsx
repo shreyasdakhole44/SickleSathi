@@ -13,7 +13,7 @@ import {
   Users,
   WifiOff,
 } from 'lucide-react';
-import { api, isEffectivelyOnline, isSimulatedOffline, setSimulatedOffline } from '../lib/api';
+import { api, invalidateApiCache, isEffectivelyOnline, isSimulatedOffline, setSimulatedOffline } from '../lib/api';
 import { getPendingQueueCount } from '../lib/db';
 import { BrandMark } from './ui';
 
@@ -52,6 +52,7 @@ export function Layout() {
     setSyncing(true);
     try {
       await api.syncQueue();
+      invalidateApiCache();
       await refreshQueueCount();
       window.dispatchEvent(new CustomEvent('sicklesathi:synced'));
     } catch {
@@ -112,26 +113,59 @@ export function Layout() {
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--asha-bg)', color: 'var(--asha-text)' }}>
       {/* Frosted Sticky Header */}
       <header className="asha-header sticky top-0 z-30 no-print">
-        <div className="mx-auto flex min-h-16 max-w-[1200px] flex-wrap items-center justify-between gap-2 py-2" style={{ paddingLeft: 'clamp(1rem, 3vw, 2rem)', paddingRight: 'clamp(1rem, 3vw, 2rem)' }}>
-          <div className="flex items-center gap-2 min-w-0">
-            <BrandMark size={30} />
-            <span className="font-heading text-base sm:text-lg font-bold tracking-tight truncate" style={{ color: 'var(--asha-text)' }}>
-              {t('appName')}
-            </span>
-            <span
-              className="hidden sm:inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider"
-              style={{ backgroundColor: 'var(--asha-primary-soft)', color: 'var(--asha-primary)' }}
-            >
-              ASHA
-            </span>
-          </div>
+        <div
+          className="mx-auto flex max-w-[1200px] flex-col gap-1.5 py-2 sm:flex-row sm:min-h-16 sm:items-center sm:justify-between sm:gap-3"
+          style={{ paddingLeft: 'clamp(0.75rem, 3vw, 2rem)', paddingRight: 'clamp(0.75rem, 3vw, 2rem)' }}
+        >
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <BrandMark size={28} />
+              <span className="font-heading text-base sm:text-lg font-bold tracking-tight truncate" style={{ color: 'var(--asha-text)' }}>
+                {t('appName')}
+              </span>
+              <span
+                className="hidden sm:inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0"
+                style={{ backgroundColor: 'var(--asha-primary-soft)', color: 'var(--asha-primary)' }}
+              >
+                ASHA
+              </span>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Online / Offline status pill with pulse dot */}
+            {/* Compact mobile-only status indicator */}
             <button
               type="button"
               onClick={pendingCount > 0 && isOnline ? handleSync : undefined}
-              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap transition-colors"
+              className="sm:hidden inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
+              style={{
+                border: `1.5px solid ${!isOnline ? '#FDE68A' : pendingCount > 0 ? '#0F766E' : 'var(--asha-border)'}`,
+                backgroundColor: !isOnline ? '#FFFBEB' : pendingCount > 0 ? 'var(--asha-primary-tint)' : 'var(--asha-surface)',
+                color: !isOnline ? '#B45309' : pendingCount > 0 ? 'var(--asha-primary)' : 'var(--asha-text-secondary)',
+              }}
+              title={isOnline ? t('online') : t('offline')}
+            >
+              {syncing ? (
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              ) : isOnline ? (
+                <span className="asha-pulse-dot" style={{ color: '#0F766E' }} aria-hidden="true" />
+              ) : (
+                <WifiOff className="h-3.5 w-3.5" style={{ color: '#B45309' }} />
+              )}
+              <span>
+                {!isOnline
+                  ? `${t('offline')}${pendingCount > 0 ? ` (${pendingCount})` : ''}`
+                  : pendingCount > 0
+                  ? `${pendingCount} sync`
+                  : t('online')}
+              </span>
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0">
+            {/* Desktop status pill */}
+            <button
+              type="button"
+              onClick={pendingCount > 0 && isOnline ? handleSync : undefined}
+              className="hidden sm:inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap transition-colors"
               style={{
                 border: `1.5px solid ${!isOnline ? '#FDE68A' : pendingCount > 0 ? '#0F766E' : 'var(--asha-border)'}`,
                 backgroundColor: !isOnline ? '#FFFBEB' : pendingCount > 0 ? 'var(--asha-primary-tint)' : 'var(--asha-surface)',
@@ -155,43 +189,46 @@ export function Layout() {
               </span>
             </button>
 
-            {/* Simulate Offline toggle */}
-            <button
-              type="button"
-              onClick={toggleSimOffline}
-              aria-pressed={simOffline}
-              title={t('simulateOffline', 'Test offline')}
-              className="inline-flex min-h-[34px] items-center gap-1 rounded-[8px] px-2 text-xs font-semibold whitespace-nowrap transition-colors"
-              style={{
-                border: `1.5px solid ${simOffline ? '#B45309' : 'var(--asha-border)'}`,
-                backgroundColor: simOffline ? '#FFFBEB' : 'var(--asha-surface)',
-                color: simOffline ? '#B45309' : 'var(--asha-text-secondary)',
-              }}
-            >
-              <Plane className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden md:inline">{simOffline ? 'Offline Sim' : 'Test Offline'}</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              {/* Simulate Offline toggle */}
+              <button
+                type="button"
+                onClick={toggleSimOffline}
+                aria-pressed={simOffline}
+                title={t('simulateOffline', 'Test offline')}
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-[8px] px-2.5 text-xs font-semibold whitespace-nowrap transition-colors"
+                style={{
+                  border: `1.5px solid ${simOffline ? '#B45309' : 'var(--asha-border)'}`,
+                  backgroundColor: simOffline ? '#FFFBEB' : 'var(--asha-surface)',
+                  color: simOffline ? '#B45309' : 'var(--asha-text-secondary)',
+                }}
+              >
+                <Plane className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden md:inline">{simOffline ? 'Offline Sim' : 'Test Offline'}</span>
+                <span className="md:hidden">{simOffline ? 'Sim On' : 'Sim'}</span>
+              </button>
 
-            {/* OLED Field Mode toggle */}
-            <button
-              type="button"
-              onClick={() => setOledMode((v) => !v)}
-              aria-pressed={oledMode}
-              aria-label="OLED Field Mode"
-              title="OLED Field Mode"
-              className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-[8px] px-2 text-xs font-semibold transition-colors"
-              style={{
-                border: `1.5px solid ${oledMode ? 'var(--asha-primary)' : 'var(--asha-border)'}`,
-                backgroundColor: oledMode ? 'var(--asha-primary-tint)' : 'var(--asha-surface)',
-                color: oledMode ? 'var(--asha-primary)' : 'var(--asha-text-secondary)',
-              }}
-            >
-              {oledMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            </button>
+              {/* OLED Field Mode toggle */}
+              <button
+                type="button"
+                onClick={() => setOledMode((v) => !v)}
+                aria-pressed={oledMode}
+                aria-label="OLED Field Mode"
+                title="OLED Field Mode"
+                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-[8px] px-2 text-xs font-semibold transition-colors"
+                style={{
+                  border: `1.5px solid ${oledMode ? 'var(--asha-primary)' : 'var(--asha-border)'}`,
+                  backgroundColor: oledMode ? 'var(--asha-primary-tint)' : 'var(--asha-surface)',
+                  color: oledMode ? 'var(--asha-primary)' : 'var(--asha-text-secondary)',
+                }}
+              >
+                {oledMode ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              </button>
+            </div>
 
             {/* Bulletproof Language switcher */}
             <div
-              className="flex items-center rounded-[9px] p-0.5"
+              className="flex items-center rounded-[9px] p-0.5 shrink-0"
               style={{ backgroundColor: 'var(--asha-surface)', border: '1.5px solid var(--asha-border)' }}
               role="group"
               aria-label="Language"
@@ -206,9 +243,9 @@ export function Layout() {
                     style={{
                       backgroundColor: active ? '#0F766E' : 'transparent',
                       color: active ? '#FFFFFF' : 'var(--asha-text-secondary)',
-                      minHeight: '30px',
+                      minHeight: '32px',
                     }}
-                    className="rounded-[6px] px-2 text-xs font-bold leading-snug transition-colors whitespace-nowrap"
+                    className="rounded-[6px] px-2 sm:px-2.5 text-[11px] sm:text-xs font-bold leading-snug transition-colors whitespace-nowrap"
                   >
                     {lang === 'en' ? 'EN' : lang === 'mr' ? 'मराठी' : 'हिंदी'}
                   </button>
@@ -221,19 +258,20 @@ export function Layout() {
 
       {/* Main Content */}
       <main
-        className="mx-auto w-full max-w-[1200px] flex-1 pt-5 pb-28"
-        style={{ paddingLeft: 'clamp(1rem, 3vw, 2rem)', paddingRight: 'clamp(1rem, 3vw, 2rem)' }}
+        className="mx-auto w-full max-w-[1200px] flex-1 pt-4 sm:pt-5 pb-24"
+        style={{ paddingLeft: 'clamp(0.75rem, 3vw, 2rem)', paddingRight: 'clamp(0.75rem, 3vw, 2rem)' }}
       >
         <Outlet />
       </main>
 
       {/* Safety Footer */}
       <footer
-        className="px-4 pt-4 pb-24 text-center text-xs sm:text-sm no-print"
+        className="px-4 pt-4 text-center text-xs sm:text-sm no-print"
         style={{
           backgroundColor: 'var(--asha-surface)',
           borderTop: '1px solid var(--asha-border)',
           color: 'var(--asha-text-secondary)',
+          paddingBottom: 'calc(5.25rem + env(safe-area-inset-bottom, 0px))',
         }}
       >
         <p className="font-semibold" style={{ color: 'var(--asha-text)' }}>
@@ -247,7 +285,11 @@ export function Layout() {
       <nav
         aria-label="Primary navigation"
         className="fixed bottom-0 inset-x-0 z-40 no-print"
-        style={{ backgroundColor: 'var(--asha-surface)', borderTop: '1px solid var(--asha-border)' }}
+        style={{
+          backgroundColor: 'var(--asha-surface)',
+          borderTop: '1px solid var(--asha-border)',
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+        }}
       >
         <div className="mx-auto grid max-w-[1200px] grid-cols-4 px-2 py-1.5 gap-1">
           {tabs.map(({ to, label, icon: Icon, end }) => (

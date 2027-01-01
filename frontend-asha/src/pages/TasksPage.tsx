@@ -52,16 +52,17 @@ export function TasksPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-2xl font-semibold text-gray-900">{t('tasksTitle')}</h1>
-        <div className="flex flex-wrap gap-3">
+    <div className="space-y-5 asha-fade-up">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+        <h1 className="font-heading text-2xl font-bold" style={{ color: 'var(--asha-text)' }}>{t('tasksTitle')}</h1>
+        <div className="grid grid-cols-2 sm:flex gap-2.5 sm:gap-3">
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">{t('statusFilter')}</label>
+            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--asha-text-secondary)' }}>{t('statusFilter')}</label>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+              className="w-full min-h-[42px] rounded-[9px] px-3 py-2 text-sm"
+              style={{ backgroundColor: 'var(--asha-surface)', border: '1.5px solid var(--asha-border)', color: 'var(--asha-text)' }}
             >
               <option value="ALL">All</option>
               <option value="OPEN">{t('status_OPEN')}</option>
@@ -70,11 +71,12 @@ export function TasksPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-gray-600 mb-1">{t('typeFilter')}</label>
+            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--asha-text-secondary)' }}>{t('typeFilter')}</label>
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
-              className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
+              className="w-full min-h-[42px] rounded-[9px] px-3 py-2 text-sm"
+              style={{ backgroundColor: 'var(--asha-surface)', border: '1.5px solid var(--asha-border)', color: 'var(--asha-text)' }}
             >
               <option value="ALL">All</option>
               <option value="overdue_visit">{t('task_overdue_visit')}</option>
@@ -87,7 +89,12 @@ export function TasksPage() {
       </div>
 
       {error && (
-        <div className="rounded-md border border-red-200 bg-red-50 p-3.5 text-sm text-red-800">{error}</div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-red-200 bg-red-50 p-3.5 text-sm text-red-800">
+          <span>{error}</span>
+          <button type="button" onClick={() => void loadTasks()} className="btn-secondary min-h-[36px] text-xs px-3">
+            Retry
+          </button>
+        </div>
       )}
 
       {loading ? (

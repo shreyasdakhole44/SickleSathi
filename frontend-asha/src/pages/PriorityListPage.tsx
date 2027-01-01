@@ -31,8 +31,15 @@ export function PriorityListPage() {
   const [toast, setToast] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
     setError(null);
+    // Show cached Dexie list immediately if available so mobile never stares at a blank spinner
+    const cached = await offlineDb.cachedPriorityList.toArray().catch(() => []);
+    if (cached.length > 0) {
+      setPatients((prev) => (prev.length > 0 ? prev : cached));
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       const [list, wx] = await Promise.all([
         api.getPriorityList(),
@@ -41,10 +48,7 @@ export function PriorityListPage() {
       setPatients(list);
       if (wx) setWeather(wx);
     } catch (err) {
-      const cached = await offlineDb.cachedPriorityList.toArray();
-      if (cached.length > 0) {
-        setPatients(cached);
-      } else {
+      if (cached.length === 0) {
         setError(err instanceof Error ? err.message : 'Unable to load today plan');
       }
     } finally {
@@ -158,21 +162,21 @@ export function PriorityListPage() {
       </div>
 
       {/* Top Compact Summary Strip (ONLY 3 Clean Cards) */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="clinical-card p-3.5 sm:p-4">
-          <p className="text-[11px] sm:text-xs font-semibold" style={{ color: 'var(--asha-text-secondary)' }}>
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="clinical-card p-3 sm:p-4 min-w-0">
+          <p className="text-[11px] sm:text-xs font-semibold leading-tight" style={{ color: 'var(--asha-text-secondary)' }}>
             Today&apos;s Visits
           </p>
-          <p className="mt-1 font-heading text-2xl sm:text-3xl font-bold" style={{ color: 'var(--asha-text)' }}>
+          <p className="mt-1 font-heading text-xl sm:text-3xl font-bold" style={{ color: 'var(--asha-text)' }}>
             {dueTodayPatients.length}
           </p>
         </div>
 
-        <Link to="/patients" className="clinical-card asha-lift p-3.5 sm:p-4 block">
-          <p className="text-[11px] sm:text-xs font-semibold" style={{ color: 'var(--asha-text-secondary)' }}>
-            Total Under Care
+        <Link to="/patients" className="clinical-card asha-lift p-3 sm:p-4 block min-w-0">
+          <p className="text-[11px] sm:text-xs font-semibold leading-tight" style={{ color: 'var(--asha-text-secondary)' }}>
+            Under Care
           </p>
-          <p className="mt-1 font-heading text-2xl sm:text-3xl font-bold" style={{ color: 'var(--asha-primary)' }}>
+          <p className="mt-1 font-heading text-xl sm:text-3xl font-bold" style={{ color: 'var(--asha-primary)' }}>
             {patients.length}
           </p>
         </Link>
@@ -180,13 +184,13 @@ export function PriorityListPage() {
         <button
           type="button"
           onClick={scrollToUrgent}
-          className="clinical-card asha-lift asha-lift-urgent p-3.5 sm:p-4 text-left"
+          className="clinical-card asha-lift asha-lift-urgent p-3 sm:p-4 text-left min-w-0"
           style={{ borderLeft: '4px solid #B91C1C' }}
         >
-          <p className="text-[11px] sm:text-xs font-bold" style={{ color: 'var(--asha-safety)' }}>
-            Urgent / Red Flag
+          <p className="text-[11px] sm:text-xs font-bold leading-tight" style={{ color: 'var(--asha-safety)' }}>
+            Red Flag
           </p>
-          <p className="mt-1 font-heading text-2xl sm:text-3xl font-bold" style={{ color: 'var(--asha-safety)' }}>
+          <p className="mt-1 font-heading text-xl sm:text-3xl font-bold" style={{ color: 'var(--asha-safety)' }}>
             {urgentCount}
           </p>
         </button>
@@ -195,13 +199,13 @@ export function PriorityListPage() {
       {toast && <AlertBox variant="success">{toast}</AlertBox>}
 
       {/* ONE Unified "Today's Visit List" */}
-      <section ref={urgentSectionRef} className="space-y-3 scroll-mt-20">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <section ref={urgentSectionRef} className="space-y-3 scroll-mt-24">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <h2 className="font-heading text-lg font-bold" style={{ color: 'var(--asha-text)' }}>
             Today&apos;s Visit List
           </h2>
           <div
-            className="inline-flex flex-wrap items-center gap-1 rounded-[10px] p-0.5"
+            className="flex items-center gap-1 rounded-[10px] p-0.5 overflow-x-auto no-scrollbar max-w-full flex-nowrap"
             style={{ backgroundColor: 'var(--asha-surface)', border: '1.5px solid var(--asha-border)' }}
           >
             {(
@@ -242,7 +246,14 @@ export function PriorityListPage() {
             <Skeleton className="h-24 w-full" />
           </div>
         ) : error ? (
-          <AlertBox variant="danger">{error}</AlertBox>
+          <AlertBox variant="danger">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{error}</span>
+              <button type="button" onClick={() => void loadData()} className="btn-secondary min-h-[36px] text-xs px-3">
+                Retry
+              </button>
+            </div>
+          </AlertBox>
         ) : visibleList.length === 0 ? (
           <EmptyState
             icon={<Users className="h-7 w-7" />}
@@ -261,7 +272,9 @@ export function PriorityListPage() {
               return (
                 <article
                   key={p.patientId}
-                  className={`clinical-card asha-lift p-4 space-y-3 ${isRed ? 'asha-lift-urgent' : ''}`}
+                  onPointerEnter={() => api.prefetchPatient(p.patientId)}
+                  onTouchStart={() => api.prefetchPatient(p.patientId)}
+                  className={`clinical-card asha-lift p-3.5 sm:p-4 space-y-3 ${isRed ? 'asha-lift-urgent' : ''}`}
                   style={{
                     borderLeft: isRed
                       ? '5px solid #B91C1C'

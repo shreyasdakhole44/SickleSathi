@@ -74,7 +74,8 @@ export function MorePage() {
       <button
         type="button"
         onClick={handleLogout}
-        className="ss-transition flex min-h-[52px] w-full items-center justify-center gap-2 rounded-card border border-border bg-white px-4 font-semibold text-brand hover:bg-brand-tint shadow-card"
+        style={{ backgroundColor: 'var(--asha-surface)', borderColor: 'var(--asha-border)' }}
+        className="ss-transition flex min-h-[52px] w-full items-center justify-center gap-2 rounded-card border px-4 font-semibold text-brand hover:bg-brand-tint shadow-card"
       >
         <LogOut className="h-5 w-5" />
         {t('logout')}

@@ -261,23 +261,23 @@ export function PatientDetailPage() {
       )}
 
       {/* Header Card */}
-      <Card className="p-5 sm:p-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-heading text-[28px] font-bold text-ink">{patient.name}</h1>
+      <Card className="p-4 sm:p-6">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <h1 className="font-heading text-2xl sm:text-[28px] font-bold text-ink break-words">{patient.name}</h1>
           {risk && <RiskBadge level={risk.level} />}
         </div>
         <p className="mt-1 text-sm text-ink-secondary">
           {patient.age} {t('ageYears')} · {patient.sex} · {patient.village}, {patient.district}
           {patient.phc ? ` · ${patient.phc}` : ''}
         </p>
-        <p className="mt-0.5 text-xs font-mono text-ink-secondary">
+        <p className="mt-0.5 text-xs font-mono text-ink-secondary break-all">
           {patient.syntheticId} · {patient.provisionalId}
           {patient.abhaId ? ` · ABHA: ${patient.abhaId}` : ''}
         </p>
       </Card>
 
       {/* Tabs */}
-      <div className="border-b border-border flex flex-wrap gap-1" role="tablist">
+      <div className="border-b border-border flex overflow-x-auto no-scrollbar flex-nowrap gap-1 -mx-1 px-1" role="tablist">
         {tabs.map((tab) => (
           <button
             key={tab.id}
@@ -285,7 +285,7 @@ export function PatientDetailPage() {
             role="tab"
             aria-selected={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
-            className={`ss-transition min-h-[44px] border-b-2 px-3.5 py-2 text-sm font-semibold leading-snug ${
+            className={`ss-transition min-h-[44px] border-b-2 px-3.5 py-2 text-sm font-semibold leading-snug whitespace-nowrap shrink-0 ${
               activeTab === tab.id
                 ? 'border-brand text-brand'
                 : 'border-transparent text-ink-secondary hover:text-ink'

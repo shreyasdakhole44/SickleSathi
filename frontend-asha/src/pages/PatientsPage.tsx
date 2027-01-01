@@ -93,17 +93,17 @@ export function PatientsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-2 w-full sm:w-auto sm:flex sm:items-center gap-2">
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[10px] px-3.5 text-sm font-bold shrink-0"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-[10px] px-3.5 text-sm font-bold shrink-0"
             style={{ backgroundColor: 'var(--asha-surface, #FFFFFF)', border: '1.5px solid #0F766E', color: '#0F766E' }}
           >
             <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t('addPatientBtn', 'Add Patient')}</span>
           </button>
-          <Link to="/events/new" className="btn-primary text-sm px-4">
+          <Link to="/events/new" className="btn-primary min-h-[42px] text-sm px-4">
             <PlusCircle className="h-4 w-4 shrink-0" />
             <span>{t('navAddEvent', 'Log Visit')}</span>
           </Link>
@@ -161,7 +161,7 @@ export function PatientsPage() {
           />
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap max-w-full pb-0.5">
           {(
             [
               { id: 'ALL', label: 'All' },
@@ -203,7 +203,14 @@ export function PatientsPage() {
           <Skeleton className="h-28 w-full" />
         </div>
       ) : error ? (
-        <AlertBox variant="danger">{error}</AlertBox>
+        <AlertBox variant="danger">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{error}</span>
+            <button type="button" onClick={() => void loadPatients()} className="btn-secondary min-h-[36px] text-xs px-3">
+              Retry
+            </button>
+          </div>
+        </AlertBox>
       ) : items.length === 0 ? (
         <EmptyState
           icon={<Users className="h-7 w-7" />}
@@ -218,7 +225,9 @@ export function PatientsPage() {
               <Link
                 key={p.id}
                 to={`/patients/${p.id}`}
-                className={`clinical-card asha-lift block p-4 space-y-2.5 ${isRed ? 'asha-lift-urgent' : ''}`}
+                onPointerEnter={() => api.prefetchPatient(p.id)}
+                onTouchStart={() => api.prefetchPatient(p.id)}
+                className={`clinical-card asha-lift block p-3.5 sm:p-4 space-y-2.5 ${isRed ? 'asha-lift-urgent' : ''}`}
                 style={{
                   borderLeft: isRed ? '5px solid #B91C1C' : p.level === 'HIGH' ? '4px solid #B45309' : '1.5px solid var(--asha-border)',
                 }}

@@ -76,7 +76,9 @@
     font-family: var(--ss-font-body);
     line-height: 1.55;
     font-variant-numeric: tabular-nums;
-    overflow-x: hidden;
+    overflow-x: clip;
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1, h2, h3, h4 {
@@ -86,11 +88,22 @@
   }
 
   button,
+  a,
   input,
   select,
   textarea {
     font-size: 16px;
+    touch-action: manipulation;
   }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .clinical-card {

@@ -26,6 +26,60 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 const AUTH_STORAGE_KEY = 'sicklesathi_asha_auth';
 const SIM_OFFLINE_KEY = 'sicklesathi_sim_offline';
 
+interface CacheEntry<T = unknown> {
+  data: T;
+  expiresAt: number;
+}
+
+const getCache = new Map<string, CacheEntry>();
+const inflightGets = new Map<string, Promise<unknown>>();
+
+export function invalidateApiCache(prefix?: string): void {
+  if (!prefix) {
+    getCache.clear();
+    return;
+  }
+  for (const key of getCache.keys()) {
+    if (key.startsWith(prefix)) getCache.delete(key);
+  }
+}
+
+function getCacheTtlMs(path: string): number {
+  if (path.startsWith('/weather')) return 10 * 60 * 1000;
+  if (path.startsWith('/districts') || path.startsWith('/users/asha')) return 60 * 1000;
+  if (
+    path.startsWith('/priority-list') ||
+    path.startsWith('/patients') ||
+    path.startsWith('/tasks') ||
+    path.startsWith('/referrals') ||
+    path.startsWith('/households') ||
+    path.startsWith('/today-summary')
+  ) {
+    return 20 * 1000;
+  }
+  return 0;
+}
+
+function getTimeoutMs(path: string): number {
+  if (
+    path.startsWith('/auth/login') ||
+    path.includes('/agent/ask') ||
+    path.includes('/risk-assessment') ||
+    path.startsWith('/sync')
+  ) {
+    return 25000;
+  }
+  return 15000;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504;
+}
+
 export function isSimulatedOffline(): boolean {
   try {
     return localStorage.getItem(SIM_OFFLINE_KEY) === 'true';
@@ -62,38 +116,110 @@ export function saveAuth(auth: AuthUser): void {
 
 export function clearAuth(): void {
   localStorage.removeItem(AUTH_STORAGE_KEY);
+  invalidateApiCache();
+  inflightGets.clear();
+}
+
+async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Request timed out — server may be waking up. Please try again.');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (isSimulatedOffline() && path !== '/auth/login') {
     throw new Error('Offline mode simulated — request queued locally');
   }
-  const auth = getStoredAuth();
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string> | undefined),
-  };
-  if (auth?.token) {
-    headers.Authorization = `Bearer ${auth.token}`;
+  const method = (options.method || 'GET').toUpperCase();
+  const isGet = method === 'GET';
+  const cacheKey = path;
+  const ttlMs = isGet ? getCacheTtlMs(path) : 0;
+
+  if (isGet && ttlMs > 0) {
+    const cached = getCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T;
+    }
+    const existing = inflightGets.get(cacheKey);
+    if (existing) {
+      return existing as Promise<T>;
+    }
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
-  if (res.status === 401 && path !== '/auth/login') {
-    // Clear auth & cached sensitive data on revocation / expiry
-    clearAuth();
-    offlineDb.cachedPriorityList.clear().catch(() => {});
-  }
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    try {
-      const errBody = await res.json();
-      if (errBody?.message) message = errBody.message;
-    } catch {
-      // ignore parse error
+  const runRequest = async (): Promise<T> => {
+    const auth = getStoredAuth();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(options.headers as Record<string, string> | undefined),
+    };
+    if (auth?.token) {
+      headers.Authorization = `Bearer ${auth.token}`;
     }
-    throw new Error(message);
+
+    const maxRetries = isGet ? 2 : 0;
+    const timeoutMs = getTimeoutMs(path);
+    let lastError: unknown;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const res = await fetchWithTimeout(`${API_BASE}${path}`, { ...options, headers }, timeoutMs);
+        if (res.status === 401 && path !== '/auth/login') {
+          clearAuth();
+          offlineDb.cachedPriorityList.clear().catch(() => {});
+        }
+        if (isGet && isRetryableStatus(res.status) && attempt < maxRetries) {
+          await sleep(attempt === 0 ? 500 : 1200);
+          continue;
+        }
+        if (!res.ok) {
+          let message = `Request failed (${res.status})`;
+          try {
+            const errBody = await res.json();
+            if (errBody?.message) message = errBody.message;
+          } catch {
+            // ignore parse error
+          }
+          throw new Error(message);
+        }
+        const data = (await res.json()) as T;
+        if (isGet && ttlMs > 0) {
+          getCache.set(cacheKey, { data, expiresAt: Date.now() + ttlMs });
+        } else if (!isGet && path !== '/auth/login') {
+          invalidateApiCache();
+        }
+        return data;
+      } catch (err) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : '';
+        const isClientHttp = /Request failed \(4\d\d\)|Invalid username|Unauthorized|Forbidden/i.test(msg);
+        if (!isGet || isClientHttp || attempt >= maxRetries) {
+          throw err;
+        }
+        await sleep(attempt === 0 ? 500 : 1200);
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error('Network error');
+  };
+
+  const promise = runRequest();
+  if (isGet && ttlMs > 0) {
+    inflightGets.set(cacheKey, promise);
+    promise.finally(() => {
+      if (inflightGets.get(cacheKey) === promise) {
+        inflightGets.delete(cacheKey);
+      }
+    });
   }
-  return res.json() as Promise<T>;
+  return promise;
 }
 
 export const api = {
@@ -124,6 +250,11 @@ export const api = {
       await offlineDb.cachedPriorityList.bulkPut(list);
     }
     return list;
+  },
+
+  prefetchPatient(id: string): void {
+    if (!id || !isEffectivelyOnline()) return;
+    void apiFetch(`/patients/${id}`).catch(() => {});
   },
 
   async getPatientDetail(id: string): Promise<PatientDetail> {

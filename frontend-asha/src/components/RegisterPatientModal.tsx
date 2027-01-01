@@ -236,14 +236,14 @@ export function RegisterPatientModal({ open, onClose, onCreated }: RegisterPatie
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}
       role="dialog"
       aria-modal="true"
       aria-label="Add Patient"
     >
       <div
-        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-[16px] p-5 sm:p-6 space-y-4 shadow-xl"
+        className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-t-[20px] sm:rounded-[16px] p-4 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 shadow-xl"
         style={{ backgroundColor: 'var(--asha-surface, #FFFFFF)', color: 'var(--asha-text)', border: '1px solid var(--asha-border)' }}
       >
         <div className="flex items-start justify-between gap-3">
